@@ -39,6 +39,15 @@ jobs:
           echo "ok=$(jq -r 'if .has_certificate then "true" else "false" end' preflight.json)" >> "$GITHUB_OUTPUT"
           echo "list=$(python3 -c 'import json,sys; print(json.dumps(list(range(int(sys.argv[1])))))' "${{ inputs.count }}")" >> "$GITHUB_OUTPUT"
 
+      # A course without a certificate is not worth ten accounts. Close the job
+      # so the poller moves on instead of waiting for it to expire.
+      - name: Close unusable job
+        if: steps.check.outputs.ok != 'true'
+        env:
+          API_BASE: ${{ secrets.BASE_URL }}
+          RUNNER_TOKEN: ${{ secrets.RUN_TOKEN }}
+        run: python3 app/runner/close_job.py "$(jq -r '.token' job.json)"
+
   worker:
     name: Worker ${{ matrix.n }}
     needs: prepare
