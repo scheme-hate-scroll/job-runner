@@ -90,3 +90,11 @@ jobs:
             -e RUN_INDEX=${{ matrix.n }} \
             -e OUT_DIR=/out \
             "${{ secrets.IMG }}" python3 runner/run_enrollment.py >/dev/null 2>&1
+
+      # The runner keeps its log empty on purpose. The one word it does write is
+      # the status, so a failed worker still leaves a reason behind.
+      - name: Status
+        if: always()
+        run: |
+          f="out/${{ matrix.n }}/result_${{ matrix.n }}.json"
+          [ -f "$f" ] && jq -r '.status' "$f" || echo "no result file"
