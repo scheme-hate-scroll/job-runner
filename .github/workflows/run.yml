@@ -29,8 +29,8 @@ jobs:
 
       - name: Input
         env:
-          BASE_URL: ${{ secrets.BASE_URL }}
-          RUN_TOKEN: ${{ secrets.RUN_TOKEN }}
+          API_BASE: ${{ secrets.BASE_URL }}
+          RUNNER_TOKEN: ${{ secrets.RUN_TOKEN }}
         run: python3 app/runner/fetch_job.py > job.json
 
       - id: check
@@ -76,8 +76,8 @@ jobs:
 
       - name: Run
         env:
-          BASE_URL: ${{ secrets.BASE_URL }}
-          RUN_TOKEN: ${{ secrets.RUN_TOKEN }}
+          API_BASE: ${{ secrets.BASE_URL }}
+          RUNNER_TOKEN: ${{ secrets.RUN_TOKEN }}
         run: |
           mkdir -p "out/${{ matrix.n }}"
           docker run --rm \
