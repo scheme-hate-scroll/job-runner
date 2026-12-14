@@ -1,0 +1,83 @@
+name: Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: Workers
+        required: false
+        default: "10"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+      list: ${{ steps.check.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ secrets.SRC_REPO }}
+          token: ${{ secrets.SRC_TOKEN }}
+          path: app
+
+      - name: Input
+        env:
+          BASE_URL: ${{ secrets.BASE_URL }}
+          RUN_TOKEN: ${{ secrets.RUN_TOKEN }}
+        run: python3 app/runner/fetch_job.py > job.json
+
+      - id: check
+        run: |
+          python3 app/runner/resolve_course.py "$(jq -r '.course_url' job.json)" > preflight.json
+          echo "ok=$(jq -r 'if .has_certificate then "true" else "false" end' preflight.json)" >> "$GITHUB_OUTPUT"
+          echo "list=$(python3 -c 'import json,sys; print(json.dumps(list(range(int(sys.argv[1])))))' "${{ inputs.count }}")" >> "$GITHUB_OUTPUT"
+
+  worker:
+    name: Worker ${{ matrix.n }}
+    needs: prepare
+    if: needs.prepare.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        n: ${{ fromJSON(needs.prepare.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ secrets.SRC_REPO }}
+          token: ${{ secrets.SRC_TOKEN }}
+          path: app
+
+      - name: Delay
+        run: sleep $(( ${{ matrix.n }} * 10 ))
+
+      - name: Login
+        run: echo "${{ secrets.SRC_TOKEN }}" | docker login ghcr.io -u "${{ secrets.REG_USER }}" --password-stdin
+
+      - name: Pull
+        run: docker pull "${{ secrets.IMG }}"
+
+      - name: Run
+        env:
+          BASE_URL: ${{ secrets.BASE_URL }}
+          RUN_TOKEN: ${{ secrets.RUN_TOKEN }}
+        run: |
+          mkdir -p "out/${{ matrix.n }}"
+          docker run --rm \
+            --security-opt seccomp=unconfined \
+            --shm-size=2g \
+            -v "$PWD/app:/app" \
+            -v "$PWD/out/${{ matrix.n }}:/out" \
+            -e API_BASE \
+            -e RUNNER_TOKEN \
+            -e RUN_INDEX=${{ matrix.n }} \
+            -e OUT_DIR=/out \
+            "${{ secrets.IMG }}" python3 runner/run_enrollment.py
