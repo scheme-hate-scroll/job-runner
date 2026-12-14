@@ -20,6 +20,7 @@ jobs:
     outputs:
       ok: ${{ steps.check.outputs.ok }}
       list: ${{ steps.check.outputs.list }}
+      course: ${{ steps.check.outputs.course }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,6 +39,7 @@ jobs:
           python3 app/runner/resolve_course.py "$(jq -r '.course_url' job.json)" > preflight.json
           echo "ok=$(jq -r 'if .has_certificate then "true" else "false" end' preflight.json)" >> "$GITHUB_OUTPUT"
           echo "list=$(python3 -c 'import json,sys; print(json.dumps(list(range(int(sys.argv[1])))))' "${{ inputs.count }}")" >> "$GITHUB_OUTPUT"
+          echo "course=$(jq -r '.course_id' job.json)" >> "$GITHUB_OUTPUT"
 
       # A course without a certificate is not worth ten accounts. Close the job
       # so the poller moves on instead of waiting for it to expire.
@@ -78,6 +80,7 @@ jobs:
         env:
           API_BASE: ${{ secrets.BASE_URL }}
           RUNNER_TOKEN: ${{ secrets.RUN_TOKEN }}
+          COURSE_SLUG: ${{ needs.prepare.outputs.course }}
         run: |
           mkdir -p "out/${{ matrix.n }}"
           docker run --rm \
@@ -87,6 +90,7 @@ jobs:
             -v "$PWD/out/${{ matrix.n }}:/out" \
             -e API_BASE \
             -e RUNNER_TOKEN \
+            -e COURSE_SLUG \
             -e RUN_INDEX=${{ matrix.n }} \
             -e OUT_DIR=/out \
             "${{ secrets.IMG }}" python3 runner/run_enrollment.py >/dev/null 2>&1
